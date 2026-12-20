@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Board Tutor</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Inter Font & JetBrains Mono for Timer -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- KaTeX for crisp Physics & Math equation rendering -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #0b1120;
+      color: #f1f5f9;
+      margin: 0;
+    }
+
+    .font-mono-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Classic green chalkboard surface with subtle wooden frame */
+    .chalkboard-surface {
+      background:
+        radial-gradient(circle at 20% 20%, rgba(255, 255, 255, 0.04), transparent 55%),
+        linear-gradient(145deg, #163d2d 0%, #102e22 100%);
+      border: 8px solid #5c3a21;
+      box-shadow: inset 0 0 42px rgba(0, 0, 0, 0.45), 0 12px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    .chalk-text {
+      color: #f8fafc;
+      text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
+    }
+
+    /* KaTeX readability on green chalkboard */
+    .chalkboard-surface .katex {
+      color: #fef9c3;
+      font-size: 1.12em;
+    }
+    .chalkboard-surface .katex-display {
+      margin: 0.9rem 0;
+      padding: 0.65rem 0.9rem;
+      background: rgba(0, 0, 0, 0.22);
+      border-radius: 0.75rem;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      overflow-x: auto;
+    }
+
+    @keyframes micPulse {
+      0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+      70% { box-shadow: 0 0 0 16px rgba(239, 68, 68, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+    }
+    .mic-active {
+      animation: micPulse 1.4s infinite;
+    }
+
+    /* Smooth chalk drawing reveal animation */
+    @keyframes chalkReveal {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .chalk-step-draw {
+      animation: chalkReveal 0.45s ease-out forwards;
+    }
+    .chalk-label-fade {
+      opacity: 0;
+      transition: opacity 0.45s ease-out;
+    }
+    .chalk-label-fade.visible {
+      opacity: 1;
+    }
+    .diagram-stage svg {
+      width: 100%;
+      height: auto;
+      max-height: 290px;
+      display: block;
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); }
+    ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.45); border-radius: 999px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP BAR -->
+  <header class="bg-slate-900/95 border-b border-slate-800 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
+    <!-- Title -->
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-700 border border-emerald-400/30 flex items-center justify-center shadow-md">
+        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <rect x="3" y="4" width="18" height="12" rx="2" />
+          <path stroke-linecap="round" d="M8 20l4-4 4 4M7 9h5m-5 3h9" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-base sm:text-lg font-bold text-white tracking-tight leading-tight">AI Board Tutor</h1>
+        <p class="text-[11px] text-slate-400">One-Click Physics &amp; Math Chalkboard</p>
+      </div>
+    </div>
+
+    <!-- Right Badges & Controls -->
+    <div class="flex items-center gap-2 sm:gap-2.5 flex-wrap">
+      <!-- Live Hands-Free Toggle Badge -->
+      <button id="handsfree-btn" type="button" title="Toggle hands-free voice conversation (auto-listens after tutor finishes)" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition">
+        <span id="handsfree-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+        <span id="handsfree-label">Hands-Free: OFF</span>
+      </button>
+
+      <!-- Auto-Speak Toggle Badge -->
+      <button id="auto-speak-btn" type="button" title="Toggle automatic voice replies" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 transition">
+        <span id="auto-speak-dot" class="w-2 h-2 rounded-full bg-sky-400"></span>
+        <span id="auto-speak-label">Auto-Speak: ON</span>
+      </button>
+
+      <!-- Live Status Badge -->
+      <span id="status-badge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">
+        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        Live AI Ready
+      </span>
+
+      <!-- Countdown Timer Badge (Pauses while reading) -->
+      <button id="timer-toggle-btn" type="button" title="Click to Pause or Resume active timer" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium transition">
+        <span id="timer-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span id="timer-display" class="font-mono-num text-sm font-bold text-white">60:00</span>
+        <span id="timer-label" class="text-[11px] text-emerald-300">Paused</span>
+      </button>
+
+      <!-- Settings Button -->
+      <button id="open-settings-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+        Settings
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 p-4 max-w-[1440px] w-full mx-auto min-h-0">
+
+    <!-- LEFT: GREEN CHALKBOARD WHITEBOARD -->
+    <section class="lg:col-span-7 xl:col-span-8 flex flex-col min-h-[420px] lg:min-h-[calc(100vh-110px)]">
+      <div class="chalkboard-surface flex-1 rounded-2xl p-5 sm:p-7 flex flex-col overflow-y-auto">
+        <!-- Board Header -->
+        <div class="flex items-center justify-between border-b border-white/15 pb-3 mb-5 gap-2">
+          <div>
+            <p class="text-[11px] uppercase tracking-widest text-emerald-300/90 font-semibold">Digital Chalkboard</p>
+            <h2 id="board-title" class="text-xl sm:text-2xl font-bold chalk-text mt-0.5">Ready to Teach!</h2>
+          </div>
+          <button id="clear-board-btn" type="button" class="px-3 py-1 rounded-lg bg-black/25 hover:bg-black/40 border border-white/15 text-xs text-slate-200 transition">
+            Clear Board
+          </button>
+        </div>
+
+        <!-- Chalkboard Content -->
+        <div id="board-content" class="chalk-text text-sm sm:text-base leading-relaxed space-y-3 flex-1">
+          <!-- Synced Live SVG Diagram Area -->
+          <div id="diagram-container" class="hidden mb-4 rounded-xl bg-black/25 border border-white/15 p-3">
+            <div class="flex items-center justify-between mb-2">
+              <span id="diagram-step-label" class="text-[11px] font-semibold uppercase tracking-wider text-amber-300">Drawing step 1...</span>
+              <span id="diagram-sync-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Voice + Board Synced</span>
+            </div>
+            <div id="diagram-stage" class="diagram-stage"></div>
+          </div>
+
+          <div id="board-text-content" class="space-y-2.5">
+            <p class="text-emerald-100/90">
+              Click any <strong>Quick-Ask</strong> button on the right (try <strong>Refraction of Light</strong>!), type a Physics/Math question, or tap the <strong>Microphone</strong> to speak your doubt.
+            </p>
+            <p class="text-emerald-200/80 text-sm">
+              Every diagram is drawn <strong>step by step in sync with the tutor's voice</strong> right on the chalkboard—and the <strong>60:00 timer</strong> pauses while students read.
+            </p>
+            <div class="mt-4 pt-3 border-t border-white/10 text-sm text-amber-100/90" id="welcome-eq"></div>
+          </div>
+        </div>
+        <div id="board-footer-status" class="mt-4 pt-2 border-t border-white/10 text-xs text-emerald-200/70">
+          Ready — Timer auto-pauses while reading.
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT: CHAT & CONTROLS PANEL -->
+    <aside class="lg:col-span-5 xl:col-span-4 bg-slate-900/90 border border-slate-800 rounded-2xl flex flex-col overflow-hidden min-h-[420px] lg:min-h-[calc(100vh-110px)]">
+      <!-- Chat Log -->
+      <div id="chat-log" class="flex-1 overflow-y-auto p-3.5 space-y-3"></div>
+      <!-- Quick-Ask Buttons -->
+      <div class="p-3.5 border-b border-slate-800 bg-slate-950/40 shrink-0">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Quick-Ask Topics</p>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" data-q="Explain Refraction of Light from air to glass with a step-by-step diagram showing the boundary, normal line, incident ray, angle of incidence, refracted ray, and Snell's Law." class="quick-ask-btn px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-xs font-semibold text-amber-200 transition">
+            Refraction (Live Draw)
+          </button>
+          <button type="button" data-q="Explain Ohm's Law step by step with a circuit diagram, formula, and a simple numerical example." class="quick-ask-btn px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-emerald-600/25 hover:border-emerald-500/50 border border-slate-700 text-xs font-medium text-slate-200 transition">
+            Ohm's Law
+          </button>
+          <button type="button" data-q="Derive the kinematics equation v = u + at step by step with a velocity-time graph diagram." class="quick-ask-btn px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-emerald-600/25 hover:border-emerald-500/50 border border-slate-700 text-xs font-medium text-slate-200 transition">
+            Kinematics: v = u + at
+          </button>
+          <button type="button" data-q="Derive the horizontal range formula for Projectile Motion step by step with a trajectory diagram." class="quick-ask-btn px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-emerald-600/25 hover:border-emerald-500/50 border border-slate-700 text-xs font-medium text-slate-200 transition">
+            Projectile Motion
+          </button>
+        </div>
+      </div>
+
+      <!-- Bottom Input + Push-to-Talk Dock -->
+      <div class="p-3.5 border-t border-slate-800 bg-slate-950/70 space-y-2.5 shrink-0">
+        <!-- Push-to-Talk Row -->
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-3 min-w-0">
+            <button id="mic-btn" type="button" class="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white flex items-center justify-center shadow-lg transition shrink-0" title="Push to Talk (Web Speech API)">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+              </svg>
+            </button>
+            <div class="min-w-0">
+              <p id="mic-title" class="text-xs font-semibold text-white">Push-to-Talk Voice Input</p>
+              <p id="mic-sub" class="text-[11px] text-slate-400 truncate">Click mic and speak your question clearly.</p>
+            </div>
+          </div>
+
+          <!-- Outbound Voice Playback Controls -->
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="read-aloud-btn" type="button" title="Replay latest tutor explanation" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-sky-300 transition">
+              Read Aloud
+            </button>
+            <button id="stop-voice-btn" type="button" title="Stop tutor speech" class="hidden px-2.5 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/40 text-[11px] font-semibold text-rose-300 transition">
+              Stop Voice
+            </button>
+          </div>
+        </div>
+
+        <!-- Text Input + Ask Button -->
+        <form id="ask-form" class="flex items-center gap-2">
+          <input
+            id="question-input"
+            type="text"
+            placeholder="Type a Physics or Math question..."
+            class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition"
+          />
+          <button id="ask-btn" type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs sm:text-sm font-semibold transition shrink-0">
+            Ask
+          </button>
+        </form>
+      </div>
+    </aside>
+  </main>
+
+  <!-- SETTINGS MODAL -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-white">Tutor Settings</h3>
+        <button id="close-settings-btn" type="button" class="text-slate-400 hover:text-white p-1">✕</button>
+      </div>
+
+      <div>
+        <label for="lang-select" class="block text-xs font-medium text-slate-300 mb-1.5">Explanation Language</label>
+        <select id="lang-select" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          <option value="English" selected>English</option>
+          <option value="Hinglish">Hinglish (Hindi + English)</option>
+          <option value="Hindi">Hindi (हिन्दी)</option>
+        </select>
+      </div>
+
+      <div>
+        <label for="custom-key-input" class="block text-xs font-medium text-slate-300 mb-1.5">
+          Optional Custom Gemini API Key
+        </label>
+        <input
+          id="custom-key-input"
+          type="password"
+          placeholder="Leave blank to use built-in Gemini AI"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm font-mono-num text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+        />
+        <p class="text-[11px] text-slate-400 mt-1.5">
+          In Canvas Preview, Gemini works automatically with no key required. If hosting on your own computer, you can optionally paste a key here (stored in your browser session only).
+        </p>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="clear-settings-key-btn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 transition">
+          Reset
+        </button>
+        <button id="save-settings-btn" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition">
+          Save Settings
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      // ----------------------------
+      // State
+      // ----------------------------
+      const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-4-hydrogen'];
+      const state = {
+        language: 'English',
+        remainingSeconds: 60 * 60, // 60:00
+        timerActive: false, // pauses while reading
+        timerHandle: null,
+        isListening: false,
+        recognition: null,
+        autoSpeak: true,
+        handsFree: false,
+        isSpeaking: false,
+        lastTutorText: '',
+        syncRunId: 0, // cancels previous step-by-step animation if a new question starts
+      };
+
+      // ----------------------------
+      // DOM Elements
+      // ----------------------------
+      const handsFreeBtn = document.getElementById('handsfree-btn');
+      const handsFreeDot = document.getElementById('handsfree-dot');
+      const handsFreeLabel = document.getElementById('handsfree-label');
+      const autoSpeakBtn = document.getElementById('auto-speak-btn');
+      const autoSpeakDot = document.getElementById('auto-speak-dot');
+      const autoSpeakLabel = document.getElementById('auto-speak-label');
+      const readAloudBtn = document.getElementById('read-aloud-btn');
+      const stopVoiceBtn = document.getElementById('stop-voice-btn');
+
+      const statusBadge = document.getElementById('status-badge');
+      const timerToggleBtn = document.getElementById('timer-toggle-btn');
+      const timerDot = document.getElementById('timer-dot');
+      const timerDisplay = document.getElementById('timer-display');
+      const timerLabel = document.getElementById('timer-label');
+      const boardFooterStatus = document.getElementById('board-footer-status');
+
+      const boardTitle = document.getElementById('board-title');
+      const boardContent = document.getElementById('board-content');
+      const clearBoardBtn = document.getElementById('clear-board-btn');
+      const diagramContainer = document.getElementById('diagram-container');
+      const diagramStage = document.getElementById('diagram-stage');
+      const diagramStepLabel = document.getElementById('diagram-step-label');
+      const boardTextContent = document.getElementById('board-text-content');
+      const askBtn = document.getElementById('ask-btn');
+      const askForm = document.getElementById('ask-form');
+      const questionInput = document.getElementById('question-input');
+      const chatLog = document.getElementById('chat-log');
+
+      const micBtn = document.getElementById('mic-btn');
+      const micTitle = document.getElementById('mic-title');
+      const micSub = document.getElementById('mic-sub');
+
+      const settingsModal = document.getElementById('settings-modal');
+      const openSettingsBtn = document.getElementById('open-settings-btn');
+      const closeSettingsBtn = document.getElementById('close-settings-btn');
+      const langSelect = document.getElementById('lang-select');
+      const customKeyInput = document.getElementById('custom-key-input');
+      const saveSettingsBtn = document.getElementById('save-settings-btn');
+      const clearSettingsKeyBtn = document.getElementById('clear-settings-key-btn');
+
+      // Render welcome sample equation once KaTeX loads
+      window.addEventListener('load', () => {
+        const eq = document.getElementById('welcome-eq');
+        if (eq && window.katex) {
+          katex.render('V = I \\times R, \\quad v = u + at, \\quad R = \\frac{u^2 \\sin 2\\theta}{g}', eq, {
+            displayMode: true,
+            throwOnError: false,
+          });
+        }
+      });
+
+      // ----------------------------
+      // Outbound Voice (Text-to-Speech)
+      // ----------------------------
+      function cleanTextForSpeech(rawText) {
+        if (!rawText) return '';
+        let t = String(rawText);
+
+        // Replace common LaTeX commands with natural spoken English
+        t = t.replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '$1 over $2');
+        t = t.replace(/\\times/g, ' times ');
+        t = t.replace(/\\cdot/g, ' times ');
+        t = t.replace(/\\div/g, ' divided by ');
+        t = t.replace(/\\sin/g, ' sine ');
+        t = t.replace(/\\cos/g, ' cosine ');
+        t = t.replace(/\\tan/g, ' tangent ');
+        t = t.replace(/\\theta/g, ' theta ');
+        t = t.replace(/\\pi/g, ' pi ');
+        t = t.replace(/\\sqrt\{([^}]+)\}/g, 'square root of $1');
+        t = t.replace(/\\quad/g, ', ');
+        t = t.replace(/\^2/g, ' squared');
+        t = t.replace(/\^3/g, ' cubed');
+
+        // Strip remaining LaTeX delimiters, commands, and Markdown symbols
+        t = t.replace(/\$\$/g, ' ');
+        t = t.replace(/\$/g, ' ');
+        t = t.replace(/\\[a-zA-Z]+/g, ' ');
+        t = t.replace(/[{}]/g, ' ');
+        t = t.replace(/[#*_`~>]/g, '');
+
+        // Convert basic math symbols to spoken words
+        t = t.replace(/=/g, ' equals ');
+        t = t.replace(/\+/g, ' plus ');
+
+        // Collapse whitespace
+        return t.replace(/\s+/g, ' ').trim();
+      }
+
+      function updateVoiceUI(speaking) {
+        state.isSpeaking = speaking;
+        if (speaking) {
+          stopVoiceBtn.classList.remove('hidden');
+          readAloudBtn.classList.add('hidden');
+        } else {
+          stopVoiceBtn.classList.add('hidden');
+          readAloudBtn.classList.remove('hidden');
+        }
+      }
+
+      function stopSpeaking() {
+        state.syncRunId += 1; // cancel any running step-by-step draw sequence
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+        }
+        updateVoiceUI(false);
+      }
+
+      function speakTextPromise(rawText, runId) {
+        return new Promise((resolve) => {
+          if (runId !== undefined && runId !== state.syncRunId) return resolve();
+          if (!state.autoSpeak || !('speechSynthesis' in window)) {
+            setTimeout(resolve, estimateSpeechDurationMs(rawText));
+            return;
+          }
+          const cleaned = cleanTextForSpeech(rawText);
+          if (!cleaned) return resolve();
+
+          window.speechSynthesis.cancel();
+          const utterance = new SpeechSynthesisUtterance(cleaned);
+          utterance.lang = state.language === 'Hindi' ? 'hi-IN' : 'en-IN';
+          utterance.rate = 0.98;
+          utterance.pitch = 1.0;
+
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            updateVoiceUI(false);
+            resolve();
+          };
+
+          utterance.onstart = () => {
+            updateVoiceUI(true);
+            // In Hands-Free mode, keep the mic listening during speech so the user can barge in by voice
+            if (state.handsFree && !state.isListening) {
+              startListening(true);
+            }
+          };
+          utterance.onend = finish;
+          utterance.onerror = finish;
+
+          window.speechSynthesis.speak(utterance);
+        });
+      }
+
+      function speakText(rawText) {
+        speakTextPromise(rawText);
+      }
+
+      function updateAutoSpeakUI() {
+        if (state.autoSpeak) {
+          autoSpeakBtn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 transition';
+          autoSpeakDot.className = 'w-2 h-2 rounded-full bg-sky-400';
+          autoSpeakLabel.textContent = 'Auto-Speak: ON';
+        } else {
+          autoSpeakBtn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-400 transition';
+          autoSpeakDot.className = 'w-2 h-2 rounded-full bg-slate-500';
+          autoSpeakLabel.textContent = 'Auto-Speak: OFF';
+        }
+      }
+
+      autoSpeakBtn.addEventListener('click', () => {
+        state.autoSpeak = !state.autoSpeak;
+        if (!state.autoSpeak) stopSpeaking();
+        updateAutoSpeakUI();
+      });
+
+      function updateHandsFreeUI() {
+        if (state.handsFree) {
+          handsFreeBtn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 transition';
+          handsFreeDot.className = 'w-2 h-2 rounded-full bg-rose-400 animate-pulse';
+          handsFreeLabel.textContent = 'Hands-Free: ON';
+          micSub.textContent = 'Hands-Free active • Press Spacebar anytime to interrupt.';
+        } else {
+          handsFreeBtn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition';
+          handsFreeDot.className = 'w-2 h-2 rounded-full bg-slate-500';
+          handsFreeLabel.textContent = 'Hands-Free: OFF';
+          micSub.textContent = 'Click mic or press Spacebar to interrupt & speak.';
+        }
+      }
+
+      handsFreeBtn.addEventListener('click', () => {
+        state.handsFree = !state.handsFree;
+        updateHandsFreeUI();
+        if (state.handsFree && !state.isListening && !state.isSpeaking) {
+          startListening();
+        } else if (!state.handsFree && state.isListening && state.recognition) {
+          state.recognition.stop();
+          resetMicUI();
+        }
+      });
+
+      readAloudBtn.addEventListener('click', () => {
+        if (state.lastTutorText) {
+          speakText(state.lastTutorText);
+        } else {
+          speakText('Ask a Physics or Math question first, and I will explain it right here on the chalkboard.');
+        }
+      });
+
+      stopVoiceBtn.addEventListener('click', stopSpeaking);
+
+      // ----------------------------
+      // UI, Timer & Chalkboard Helpers
+      // ----------------------------
+      function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, (c) => ({
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#39;',
+        }[c]));
+      }
+
+      function formatTimer(seconds) {
+        const m = Math.floor(seconds / 60);
+        const s = seconds % 60;
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      function setTimerActive(active) {
+        state.timerActive = active;
+        if (active) {
+          timerDot.className = 'w-2 h-2 rounded-full bg-rose-400 animate-pulse';
+          timerLabel.textContent = 'Live';
+          timerLabel.className = 'text-[11px] text-rose-300';
+          if (!state.timerHandle) {
+            state.timerHandle = setInterval(() => {
+              if (state.timerActive && state.remainingSeconds > 0) {
+                state.remainingSeconds -= 1;
+                timerDisplay.textContent = formatTimer(state.remainingSeconds);
+              }
+            }, 1000);
+          }
+        } else {
+          timerDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+          timerLabel.textContent = 'Paused';
+          timerLabel.className = 'text-[11px] text-emerald-300';
+        }
+      }
+
+      function updateStatusBadge(isError) {
+        const hasKey = Boolean((localStorage.getItem('gemini_tutor_key') || sessionStorage.getItem('CUSTOM_GEMINI_KEY') || '').trim());
+        if (isError) {
+          statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-rose-500/15 border border-rose-500/40 text-rose-300';
+          statusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-400"></span>API Error';
+        } else if (hasKey) {
+          statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-500/15 border border-emerald-500/40 text-emerald-300';
+          statusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400"></span>Live Key Ready';
+        } else {
+          statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-500/15 border border-amber-500/40 text-amber-300';
+          statusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400"></span>No Key Saved';
+        }
+      }
+
+      function addChatMessage(role, text) {
+        if (!chatLog) return;
+        const wrapper = document.createElement('div');
+        wrapper.className = role === 'user' ? 'flex flex-col items-end' : 'flex flex-col items-start';
+
+        const label = document.createElement('span');
+        label.className = 'text-[10px] text-slate-500 mb-1 px-1';
+        label.textContent = role === 'user' ? 'You' : role === 'error' ? 'System Alert' : 'AI Tutor';
+
+        const bubble = document.createElement('div');
+        if (role === 'user') {
+          bubble.className = 'max-w-[85%] px-3.5 py-2 rounded-2xl rounded-tr-sm bg-emerald-600 text-white text-xs sm:text-sm';
+        } else if (role === 'error') {
+          bubble.className = 'max-w-[95%] px-3.5 py-2 rounded-2xl rounded-tl-sm bg-rose-950/70 border border-rose-500/40 text-rose-200 text-xs font-mono-num break-words';
+        } else {
+          bubble.className = 'max-w-[92%] px-3.5 py-2 rounded-2xl rounded-tl-sm bg-slate-800 border border-slate-700 text-slate-100 text-xs sm:text-sm';
+        }
+        bubble.textContent = text;
+        wrapper.appendChild(label);
+        wrapper.appendChild(bubble);
+        chatLog.appendChild(wrapper);
+        chatLog.scrollTop = chatLog.scrollHeight;
+      }
+
+      function formatRichText(rawText) {
+        let html = escapeHtml(rawText);
+        html = html.replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => {
+          const decoded = tex.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+          return `<div class="katex-block-placeholder" data-tex="${escapeHtml(decoded)}"></div>`;
+        });
+        html = html.replace(/\$([^$\n]+?)\$/g, (_, tex) => {
+          const decoded = tex.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+          return `<span class="katex-inline-placeholder" data-tex="${escapeHtml(decoded)}"></span>`;
+        });
+        html = html.replace(/\*\*([^*]+)\*\*/g, '<strong class="text-amber-200 font-semibold">$1</strong>');
+        return html.replace(/\n/g, '<br/>');
+      }
+
+      function applyKatex(container) {
+        if (!window.katex || !container) return;
+        container.querySelectorAll('.katex-block-placeholder').forEach((el) => {
+          try {
+            katex.render(el.dataset.tex, el, { displayMode: true, throwOnError: false });
+          } catch (_) {
+            el.textContent = el.dataset.tex;
+          }
+        });
+        container.querySelectorAll('.katex-inline-placeholder').forEach((el) => {
+          try {
+            katex.render(el.dataset.tex, el, { displayMode: false, throwOnError: false });
+          } catch (_) {
+            el.textContent = el.dataset.tex;
+          }
+        });
+      }
+
+      function renderChalkboard(title, rawText) {
+        boardTitle.textContent = title;
+        diagramContainer.classList.add('hidden');
+        boardTextContent.innerHTML = `<div>${formatRichText(rawText)}</div>`;
+        applyKatex(boardTextContent);
+      }
+
+      // Estimate how long the tutor will take to speak a step (~13 chars/sec at 0.98 rate)
+      function estimateSpeechDurationMs(rawText) {
+        const cleaned = cleanTextForSpeech(rawText);
+        const words = cleaned ? cleaned.split(/\s+/).length : 0;
+        return Math.max(1400, Math.min(9000, words * 380));
+      }
+
+      // Slowly draw every SVG stroke (line, path, circle, rect) in sync with the spoken duration
+      function animateSvgLayer(groupEl, totalDurationMs, runId) {
+        const shapeSelector = 'line, path, polyline, polygon, circle, ellipse, rect';
+        const shapes = Array.from(groupEl.querySelectorAll(shapeSelector));
+        const labels = Array.from(groupEl.querySelectorAll('text'));
+
+        // Hide labels until strokes begin completing
+        labels.forEach((lbl) => lbl.classList.add('chalk-label-fade'));
+
+        // Measure and hide every stroke using stroke-dashoffset
+        const measured = shapes.map((el) => {
+          let len = 180;
+          try {
+            if (typeof el.getTotalLength === 'function') {
+              len = Math.max(1, el.getTotalLength());
+            }
+          } catch (_) {
+            len = 180;
+          }
+          const isDashed = el.hasAttribute('stroke-dasharray');
+          if (!isDashed) {
+            el.style.strokeDasharray = `${len}`;
+            el.style.strokeDashoffset = `${len}`;
+          } else {
+            // Preserve dashed lines (like the Normal line) by animating opacity/clip smoothly
+            el.style.opacity = '0';
+          }
+          return { el, len, isDashed };
+        });
+
+        const drawWindow = Math.max(900, totalDurationMs * 0.85);
+        const perShapeMs = measured.length > 0 ? drawWindow / measured.length : drawWindow;
+
+        measured.forEach((item, idx) => {
+          const delay = idx * (perShapeMs * 0.72);
+          const duration = Math.max(550, perShapeMs * 1.15);
+          setTimeout(() => {
+            if (runId !== state.syncRunId) return;
+            if (!item.isDashed) {
+              item.el.style.transition = `stroke-dashoffset ${duration}ms linear`;
+              item.el.style.strokeDashoffset = '0';
+            } else {
+              item.el.style.transition = `opacity ${duration}ms ease-in`;
+              item.el.style.opacity = '1';
+            }
+          }, delay);
+        });
+
+        // Reveal labels near the end of the stroke so text never spoils the line before it is drawn
+        labels.forEach((lbl, idx) => {
+          const delay = Math.max(400, drawWindow * 0.6 + idx * 180);
+          setTimeout(() => {
+            if (runId !== state.syncRunId) return;
+            lbl.classList.add('visible');
+          }, delay);
+        });
+      }
+
+      async function playSyncedLesson(title, lesson) {
+        const runId = ++state.syncRunId;
+        boardTitle.textContent = title;
+        boardTextContent.innerHTML = '';
+
+        const steps = Array.isArray(lesson.steps) ? lesson.steps : [];
+        if (steps.length > 0) {
+          diagramContainer.classList.remove('hidden');
+          diagramStage.innerHTML = `<svg id="live-chalk-svg" viewBox="0 0 600 320" xmlns="http://www.w3.org/2000/svg"></svg>`;
+          const svgEl = document.getElementById('live-chalk-svg');
+
+          const spokenParts = [];
+          for (let i = 0; i < steps.length; i++) {
+            if (runId !== state.syncRunId) return;
+            const step = steps[i];
+            const stepTitle = step.title || `Step ${i + 1}`;
+            const stepSpeech = step.speech || step.boardText || '';
+            const stepBoard = step.boardText || stepSpeech;
+            spokenParts.push(stepSpeech);
+
+            diagramStepLabel.textContent = `Step ${i + 1} of ${steps.length}: ${stepTitle}`;
+
+            // Estimate speech duration so the chalk line draws across the exact length of the sentence
+            const estDuration = estimateSpeechDurationMs(stepSpeech);
+
+            // Append this step's board note & equations
+            const noteDiv = document.createElement('div');
+            noteDiv.className = 'chalk-step-draw p-3 rounded-xl bg-black/20 border border-white/10 text-sm';
+            noteDiv.innerHTML = `<div class="text-xs font-bold text-amber-300 mb-1">Step ${i + 1}: ${escapeHtml(stepTitle)}</div><div>${formatRichText(stepBoard)}</div>`;
+            boardTextContent.appendChild(noteDiv);
+            applyKatex(noteDiv);
+
+            // Start drawing the SVG layer slowly at the exact same moment the voice starts speaking
+            if (step.svgLayer && svgEl) {
+              const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+              g.innerHTML = step.svgLayer;
+              svgEl.appendChild(g);
+              animateSvgLayer(g, estDuration, runId);
+            }
+
+            // Speak this step and wait until the voice finishes before starting the next step
+            await speakTextPromise(stepSpeech, runId);
+          }
+
+          if (runId === state.syncRunId) {
+            diagramStepLabel.textContent = `Diagram complete (${steps.length} steps)`;
+            state.lastTutorText = spokenParts.join('. ');
+          }
+        } else {
+          renderChalkboard(title, lesson.summary || '');
+        }
+      }
+
+      // ----------------------------
+      // Gemini API Call with Model Auto-Fallback
+      // ----------------------------
+      async function fetchWithBackoff(url, options, retries = 2) {
+        let delay = 800;
+        for (let i = 0; i <= retries; i++) {
+          const resp = await fetch(url, options);
+          if (resp.status !== 429 && resp.status < 500) {
+            return resp;
+          }
+          if (i === retries) return resp;
+          await new Promise((r) => setTimeout(r, delay));
+          delay *= 2;
+        }
+      }
+
+      async function askGemini(question) {
+        const apiKey = (localStorage.getItem('gemini_tutor_key') || sessionStorage.getItem('CUSTOM_GEMINI_KEY') || '').trim();
+        const systemPrompt = `You are a clear, encouraging Physics and Math teacher replying in ${state.language}.
+You teach on a green chalkboard by drawing a diagram STEP BY STEP while speaking each step.
+Return ONLY valid JSON (no markdown fences, no extra text) using this exact structure:
+{
+  "title": "Short lesson title",
+  "steps": [
+    {
+      "title": "Short step name (e.g., Draw the Boundary, Draw the Normal, Draw Incident Ray)",
+      "speech": "Concise natural spoken explanation for this exact step.",
+      "boardText": "Short board note with LaTeX wrapped in $...$ or $$...$$",
+      "svgLayer": "Valid SVG inner elements ONLY (like <line>, <path>, <circle>, <rect>, <text>) designed for a 600x320 dark green chalkboard viewBox. Use bright chalk colors (#f8fafc white, #fde047 yellow, #38bdf8 sky blue, #f87171 coral, #4ade80 green). Do NOT include <svg> wrapper tags."
+    }
+  ]
+}
+Create 4 to 5 progressive steps that build ONE clear, labeled diagram together. For example, for Refraction: Step 1 boundary + Air/Glass labels, Step 2 dashed Normal line at x=300, Step 3 Incident ray with angle i, Step 4 Refracted ray bending toward normal with angle r, Step 5 Snell's Law equation note.`;
+
+        const payload = {
+          contents: [{ parts: [{ text: question }] }],
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          generationConfig: { responseMimeType: 'application/json' },
+        };
+
+        const errors = [];
+        for (const model of FALLBACK_MODELS) {
+          const keyQuery = apiKey ? `?key=${encodeURIComponent(apiKey)}` : '';
+          const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent${keyQuery}`;
+          const response = await fetchWithBackoff(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+
+          const data = await response.json().catch(() => ({}));
+          if (response.ok) {
+            const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (text) {
+              try {
+                const cleaned = text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+                return JSON.parse(cleaned);
+              } catch (_) {
+                return { title: question, steps: [{ title: 'Explanation', speech: text, boardText: text, svgLayer: '' }] };
+              }
+            }
+          }
+          const errMsg = data?.error?.message || `HTTP ${response.status} ${response.statusText}`;
+          errors.push(`${model}: ${response.status} ${errMsg}`);
+        }
+        throw new Error(errors.join(' | '));
+      }
+
+      async function handleQuestion(rawQuestion) {
+        const question = (rawQuestion || '').trim();
+        if (!question) return;
+
+        stopSpeaking(); // stop any previous speech or drawing sequence
+        questionInput.value = '';
+        addChatMessage('user', question);
+        askBtn.disabled = true;
+        setTimerActive(true);
+        boardFooterStatus.textContent = 'AI Tutor is preparing step-by-step diagram & voice...';
+
+        try {
+          const lesson = await askGemini(question);
+          updateStatusBadge(false);
+          addChatMessage('tutor', 'Drawing the diagram step by step on the chalkboard in sync with my voice!');
+          await playSyncedLesson(lesson.title || question, lesson);
+        } catch (err) {
+          updateStatusBadge(true);
+          addChatMessage('error', `Could not reach Gemini API: ${err.message}`);
+          renderChalkboard('API Error', `The tutor could not fetch a live answer:\n\n${err.message}\n\nCheck Settings if you are running this file outside Canvas Preview.`);
+        } finally {
+          askBtn.disabled = false;
+          setTimerActive(false); // auto-pause while reading
+          // In Hands-Free mode, automatically re-open the mic after the tutor finishes speaking
+          if (state.handsFree && !state.isListening) {
+            setTimeout(() => {
+              if (state.handsFree && !state.isListening && !state.isSpeaking) {
+                startListening();
+              }
+            }, 350);
+          }
+        }
+      }
+
+      // ----------------------------
+      // Push-to-Talk & Quick-Interrupt (Web Speech API)
+      // ----------------------------
+      function resetMicUI() {
+        state.isListening = false;
+        micBtn.classList.remove('mic-active', 'from-rose-600', 'to-red-600');
+        micBtn.classList.add('from-emerald-600', 'to-teal-600');
+        micTitle.textContent = state.handsFree ? 'Hands-Free Listening Ready' : 'Push-to-Talk Voice Input';
+        micSub.textContent = state.handsFree
+          ? 'Hands-Free active • Just speak anytime to interrupt.'
+          : 'Click mic or press Spacebar to interrupt & speak.';
+      }
+
+      function startListening(keepTutorSpeaking = false) {
+        if (!keepTutorSpeaking) {
+          stopSpeaking(); // Manual barge-in: immediately stop tutor voice & freeze diagram drawing
+        }
+
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+          addChatMessage('error', 'Web Speech API is not supported in this browser. Please type your question below.');
+          return;
+        }
+
+        if (state.isListening && state.recognition) {
+          if (keepTutorSpeaking) return;
+          state.recognition.stop();
+          resetMicUI();
+          return;
+        }
+
+        const recognition = new SpeechRecognition();
+        state.recognition = recognition;
+        recognition.lang = state.language === 'Hindi' ? 'hi-IN' : 'en-IN';
+        recognition.continuous = state.handsFree;
+        recognition.interimResults = state.handsFree;
+        recognition.maxAlternatives = 1;
+
+        let speechHandled = false;
+
+        recognition.onstart = () => {
+          state.isListening = true;
+          setTimerActive(true);
+          micBtn.classList.remove('from-emerald-600', 'to-teal-600');
+          micBtn.classList.add('mic-active', 'from-rose-600', 'to-red-600');
+          micTitle.textContent = state.handsFree ? 'Hands-Free Active (Speak to Interrupt)' : 'Listening... Click to Stop';
+          micSub.textContent = state.handsFree
+            ? 'Start talking anytime to cut off the tutor automatically.'
+            : 'Speak your Physics or Math question now.';
+        };
+
+        // True voice barge-in: the moment the user starts speaking, cut off the tutor immediately
+        recognition.onspeechstart = () => {
+          if (state.isSpeaking) {
+            stopSpeaking();
+          }
+        };
+
+        recognition.onresult = (e) => {
+          const result = e.results[e.results.length - 1];
+          const transcript = (result && result[0] && result[0].transcript ? result[0].transcript : '').trim();
+          if (!transcript) return;
+
+          // Cut off tutor voice immediately as soon as real speech is detected
+          if (state.isSpeaking) {
+            stopSpeaking();
+          }
+
+          // Wait for the final phrase before sending the question to Gemini
+          if (!result.isFinal) return;
+          if (speechHandled) return;
+          speechHandled = true;
+
+          try { recognition.stop(); } catch (_) {}
+          resetMicUI();
+          handleQuestion(transcript);
+        };
+
+        recognition.onerror = (e) => {
+          resetMicUI();
+          setTimerActive(false);
+          if (e.error !== 'no-speech' && e.error !== 'aborted') {
+            addChatMessage('error', `Microphone error: ${e.error}. Please try again or type your question.`);
+          }
+        };
+
+        recognition.onend = () => {
+          if (state.isListening) resetMicUI();
+          // Automatically re-arm the mic in Hands-Free mode if we didn't just submit a question
+          if (state.handsFree && !speechHandled) {
+            setTimeout(() => {
+              if (state.handsFree && !state.isListening) {
+                startListening(true);
+              }
+            }, 250);
+          }
+        };
+
+        try {
+          recognition.start();
+        } catch (err) {
+          resetMicUI();
+        }
+      }
+
+      micBtn.addEventListener('click', () => startListening(false));
+      closeSettingsBtn.addEventListener('click', () => settingsModal.classList.add('hidden'));
+      settingsModal.addEventListener('click', (e) => {
+        if (e.target === settingsModal) settingsModal.classList.add('hidden');
+      });
+
+      saveSettingsBtn.addEventListener('click', () => {
+        state.language = langSelect.value;
+        const k = customKeyInput.value.trim();
+        if (k) {
+          localStorage.setItem('gemini_tutor_key', k);
+          sessionStorage.setItem('CUSTOM_GEMINI_KEY', k);
+        } else {
+          localStorage.removeItem('gemini_tutor_key');
+          sessionStorage.removeItem('CUSTOM_GEMINI_KEY');
+        }
+        updateStatusBadge(false);
+        settingsModal.classList.add('hidden');
+        addChatMessage('tutor', `Settings saved! Language set to ${state.language}.`);
+      });
+
+      clearSettingsKeyBtn.addEventListener('click', () => {
+        customKeyInput.value = '';
+        localStorage.removeItem('gemini_tutor_key');
+        sessionStorage.removeItem('CUSTOM_GEMINI_KEY');
+        updateStatusBadge(false);
+        addChatMessage('tutor', 'Custom key cleared. Using built-in Gemini AI.');
+      });
+
+      timerToggleBtn.addEventListener('click', () => setTimerActive(!state.timerActive));
+      updateStatusBadge(false);
+    })();
+  </script>
+</body>
+</html>
