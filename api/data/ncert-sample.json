@@ -1,0 +1,29 @@
+[
+{
+"book_id": "ncert-class12-phy",
+"book_name": "N.C.E.R.T.",
+"page": 4,
+"question_no": "Q5",
+"chapter": "Electric Charges and Fields",
+"question_text": "When a glass rod is rubbed with a silk cloth, charges appear on both. A similar phenomenon is observed with many other pairs of bodies. Explain how this observation is consistent with the law of conservation of charge.",
+"diagram_url": null
+},
+{
+"book_id": "ncert-class12-phy",
+"book_name": "N.C.E.R.T.",
+"page": 4,
+"question_no": "Q6",
+"chapter": "Electric Charges and Fields",
+"question_text": "Four point charges qA = 2 microC, qB = -5 microC, qC = 2 microC, and qD = -5 microC are located at the corners of a square ABCD of side 10 cm. What is the force on a charge of 1 microC placed at the centre of the square?",
+"diagram_url": null
+},
+{
+"book_id": "ncert-class12-phy",
+"book_name": "N.C.E.R.T.",
+"page": 84,
+"question_no": "Q12",
+"chapter": "Current Electricity",
+"question_text": "In a potentiometer arrangement, a cell of emf 1.25 V gives a balance point at 35.0 cm length of the wire. If the cell is replaced by another cell and the balance point shifts to 63.0 cm, what is the emf of the second cell?",
+"diagram_url": null
+}
+]
