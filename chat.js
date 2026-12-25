@@ -29,11 +29,11 @@ export default async function handler(req, res) {
 
     const language = body.language || "English";
     const selectedBook = body.selectedBook || "General concept question";
-    const pageNumber = body.pageNumber ? `Page ${body.pageNumber}` : "";
-    const questionNumber = body.questionNumber
-      ? `Question ${body.questionNumber}`
-      : "";
-    const refContext = [selectedBook, pageNumber, questionNumber]
+    const refContext = [
+      selectedBook,
+      body.pageNumber ? `Page ${body.pageNumber}` : "",
+      body.questionNumber ? `Question ${body.questionNumber}` : "",
+    ]
       .filter(Boolean)
       .join(", ");
 
@@ -49,11 +49,11 @@ Respond ONLY with valid JSON (no markdown fences, no extra text) using this exac
       "title": "Step 1 short title",
       "speech": "Clear natural spoken explanation for this step without LaTeX symbols.",
       "boardText": "Concise chalkboard note with LaTeX using $...$ or $$...$$.",
-      "svgLayer": "Simple SVG elements ONLY (no <svg> wrapper tag) using viewBox 0 0 600 320, light chalk colors (#f8fafc, #fde047, #38bdf8, #4ade80, #f87171)."
+      "svgLayer": "Simple SVG elements ONLY (NO <svg> wrapper tag) using viewBox 0 0 600 320, light chalk colors (#f8fafc, #fde047, #38bdf8, #4ade80, #f87171). Always include at least one visible shape and <text> label."
     }
   ]
 }
-Include 3 to 5 clear teaching steps.`;
+Include 3 to 5 complete, detailed teaching steps.`;
 
     const model =
       Array.isArray(body.models) && body.models[0]
@@ -76,14 +76,13 @@ Include 3 to 5 clear teaching steps.`;
       }
     );
 
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       return res.status(response.status).json({
         error: data?.error?.message || "Gemini request failed",
       });
     }
 
-    // Return the exact Gemini response shape index.html expects
     return res.status(200).json(data);
   } catch (err) {
     return res.status(500).json({
