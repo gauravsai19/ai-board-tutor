@@ -1,4 +1,83 @@
-import ncertSample from '../data/ncert-sample.json' with { type: 'json' };
+export default async function handler(req, res) {
+  if (req.method !== "POST") {
+    return res.status(405).json({ error: "Method not allowed" });
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return res.status(500).json({ error: "Missing GEMINI_API_KEY in Vercel" });
+  }
+
+  try {
+    const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
+    const rawHistory = Array.isArray(body.history) ? body.history : [];
+    const prompt = typeof body.message === "string" ? body.message.trim() : "";
+
+    if (!prompt && rawHistory.length === 0) {
+      return res.status(400).json({ error: "Empty message" });
+    }
+
+    // Keep only valid alternating turns so Gemini never rejects turn 2+
+    const contents = [];
+    for (const turn of rawHistory.slice(-10)) {
+      const role = turn?.role === "model" ? "model" : "user";
+      const text =
+        typeof turn?.text === "string"
+          ? turn.text
+          : turn?.parts?.[0]?.text || "";
+      if (!text.trim()) continue;
+      if (contents.length === 0 && role !== "user") continue;
+      if (contents[contents.length - 1]?.role === role) continue;
+      contents.push({ role, parts: [{ text }] });
+    }
+
+    if (prompt) {
+      if (contents.length > 0 && contents[contents.length - 1].role === "user") {
+        contents[contents.length - 1].parts[0].text += `\n${prompt}`;
+      } else {
+        contents.push({ role: "user", parts: [{ text: prompt }] });
+      }
+    }
+
+    const systemInstruction =
+      typeof body.systemInstruction === "string" && body.systemInstruction.trim()
+        ? body.systemInstruction.trim()
+        : "You are AI Board Tutor, a clear, encouraging Physics and STEM teacher. Explain step by step and keep formulas clean.";
+
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents,
+        }),
+      }
+    );
+
+    const data = await response.json();
+    if (!response.ok) {
+      return res.status(response.status).json({
+        error: data?.error?.message || "Gemini request failed",
+        retryable: response.status === 429 || response.status >= 500,
+      });
+    }
+
+    const reply =
+      data?.candidates?.[0]?.content?.parts
+        ?.map((p) => p?.text || "")
+        .join("")
+        .trim() || "No response text returned.";
+
+    return res.status(200).json({ reply, text: reply });
+  } catch (err) {
+    return res.status(500).json({
+      error: err?.message || "Proxy error",
+      retryable: true,
+    });
+  }
+}import ncertSample from '../data/ncert-sample.json' with { type: 'json' };
 
 const ACCESS_CODES = {
   VSPK12: {
