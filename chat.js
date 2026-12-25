@@ -55,13 +55,14 @@ Respond ONLY with valid JSON (no markdown fences, no extra text) using this exac
 }
 Include 3 to 5 complete, detailed teaching steps.`;
 
-    const model =
-      Array.isArray(body.models) && body.models[0]
-        ? body.models[0]
-        : "gemini-2.5-flash";
+    const requestedModel =
+      Array.isArray(body.models) && typeof body.models[0] === "string"
+        ? body.models[0].trim()
+        : "";
+    const model = requestedModel || "gemini-2.5-flash";
 
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){encodeURIComponent(
         model
       )}:generateContent?key=${encodeURIComponent(apiKey)}`,
       {
@@ -83,7 +84,46 @@ Include 3 to 5 complete, detailed teaching steps.`;
       });
     }
 
-    return res.status(200).json(data);
+    const rawText =
+      data?.candidates?.[0]?.content?.parts
+        ?.map((p) => (typeof p?.text === "string" ? p.text : ""))
+        .join("")
+        .trim() || "";
+
+    const cleaned = rawText
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
+
+    let lesson = null;
+    try {
+      lesson = JSON.parse(cleaned);
+    } catch {
+      const match = cleaned.match(/\{[\s\S]*\}/);
+      if (match) {
+        lesson = JSON.parse(match[0]);
+      }
+    }
+
+    if (!lesson || !Array.isArray(lesson.steps)) {
+      return res.status(200).json({
+        title: question.slice(0, 80),
+        steps: [
+          {
+            title: "Explanation",
+            speech: cleaned || "No explanation returned.",
+            boardText: cleaned || "",
+            svgLayer: "",
+          },
+        ],
+        raw: data,
+      });
+    }
+
+    return res.status(200).json({
+      ...lesson,
+      candidates: data.candidates,
+    });
   } catch (err) {
     return res.status(500).json({
       error: err?.message || "Proxy error",
